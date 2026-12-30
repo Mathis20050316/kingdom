@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="origin">
+<title>EdgeKingdom</title>
+<meta name="description" content="Build your base. Conquer the land. Rule the kingdom. Free multiplayer game in your browser.">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<!-- The card that Discord, WhatsApp and others show under a shared link. They need the full address of the picture. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="EdgeKingdom">
+<meta property="og:title" content="EdgeKingdom">
+<meta property="og:description" content="Build your base. Conquer the land. Rule the kingdom. Free multiplayer game in your browser.">
+<meta property="og:url" content="https://mathis20050316.github.io/kingdom/">
+<meta property="og:image" content="https://mathis20050316.github.io/kingdom/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="EdgeKingdom: a map of kingdoms">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#e5ac3a">
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; place-items: center; background: #26361f; color: #f2ead6; font: 18px/1.5 system-ui, sans-serif; text-align: center; }
+  main { padding: 24px; max-width: 460px; }
+  h1 { margin: 6px 0 14px; font: 700 clamp(38px, 11vw, 58px)/1.1 Georgia, "Times New Roman", serif; color: #f3efe2; letter-spacing: 2px; text-shadow: 0 4px 0 #5a3e12, 0 8px 20px rgba(0,0,0,.6); }
+  p { margin: 8px 0; }
+  #small { color: #b9c3a6; font-size: 15px; min-height: 46px; }
+  a { display: inline-block; margin-top: 14px; padding: 12px 26px; border-radius: 8px; background: #d9a441; color: #26200f; font-weight: 700; text-decoration: none; }
+  a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>EdgeKingdom</h1>
+  <p id="text" role="status">Looking for the game...</p>
+  <p id="small"></p>
+  <a id="play" hidden>Try to open the game</a>
+</main>
+<script>
+// Fixed address for friends. link.json holds the link that works now; tunnel.js on the host's pc keeps it up to date.
+const LINK = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
+const $ = (id) => document.getElementById(id);
+let tries = 0;
+// An invite link (#party=...) goes along to the game
+const party = /^#party=[a-f0-9]{16}$/.test(location.hash) ? location.hash.slice(1) : "";
+// The address of the game changes sometimes, and then the browser forgets who you are there. This page never moves, so it keeps a
+// secret key for this browser and gives it to the game: that is how you get your own character back.
+const key = (() => {
+  try {
+    let k = localStorage.getItem("ek_key");
+    if (!/^[a-f0-9]{32}$/.test(k || "")) {
+      k = [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem("ek_key", k);
+    }
+    return k;
+  } catch { return ""; }                             // a browser that keeps nothing: the game still opens
+})();
+// An older game doesn't know the key (START_KEY in shared.js) and would miss the invite behind it
+const address = (link) => {
+  const parts = [window.Shared?.START_KEY && key && "key=" + key, party].filter(Boolean);
+  return link + (parts.length ? "/#" + parts.join("&") : "");
+};
+if (party) $("text").textContent = "Taking you to the party of your friend...";
+
+// Does the game answer? Its shared.js only loads when the server and the link both work.
+const works = (link) => new Promise((resolve) => {
+  const s = document.createElement("script"), done = (ok) => { clearTimeout(timer); s.remove(); resolve(ok); };
+  const timer = setTimeout(() => done(false), 8000);
+  s.onload = () => done(true); s.onerror = () => done(false);
+  s.src = link + "/shared.js?t=" + Date.now();
+  document.head.append(s);
+});
+
+async function look() {
+  let link = null;
+  try {
+    const r = await fetch("link.json?t=" + Date.now(), { cache: "no-store" });
+    if (r.ok) link = (await r.json()).link;
+  } catch {}
+  if (!LINK.test(link || "")) link = null;
+  if (link) {
+    $("play").href = address(link);
+    if (await works(link)) {
+      $("text").textContent = "Found it! Opening the game...";
+      location.replace(address(link));
+      return;
+    }
+  }
+  tries++;
+  $("text").textContent = "The game is not online right now.";
+  $("small").textContent = "It may be starting up, which can take up to 10 minutes. This page keeps trying and opens the game by itself.";
+  $("play").hidden = !link || tries < 3;
+  setTimeout(look, 10000);
+}
+look();
+</script>
+</body>
+</html>
